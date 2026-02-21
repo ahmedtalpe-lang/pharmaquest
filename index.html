@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PharmaQuest | Interactive Pharmacology Review</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom Styling for refined aesthetics */
+        body { font-family: 'Inter', sans-serif; background-color: #fafaf9; /* Warm neutral background */ }
+        
+        /* Chart Container Strict Sizing */
+        .chart-container { 
+            position: relative; 
+            width: 100%; 
+            max-width: 600px; 
+            margin-left: auto; 
+            margin-right: auto; 
+            height: 300px; 
+            max-height: 400px; 
+        }
+        @media (min-width: 768px) { .chart-container { height: 350px; } }
+
+        /* Animation & Interactions */
+        .card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); }
+        .transition-all-300 { transition: all 0.3s ease-in-out; }
+        .fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* Scrollbar hiding for clean UI */
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+    <!-- Chosen Palette: Warm Neutrals (Stone) with Clinical Teal (Primary) and Alert Coral (Accents) -->
+    <!-- Application Structure Plan: Dashboard for meta-analysis of study progress; Topic Explorer for deep diving into specific drug classes; Reasoning Engine for conceptual mastery. This structure allows users to switch between high-level assessment and granular learning. -->
+    <!-- Visualization & Content Choices: Doughnut chart for Syllabus Breakdown to show topic weight; Bar chart for performance tracking; Accordions for textual reasoning; Cards for MCQs. NO SVG/Mermaid used. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+</head>
+<body class="text-stone-800 h-[100dvh] flex flex-col md:flex-row overflow-hidden bg-stone-50/50">
+
+    <!-- Mobile Navigation Header -->
+    <div class="md:hidden bg-white p-4 flex justify-between items-center shadow-sm sticky top-0 z-50 border-b border-stone-200">
+        <div class="flex items-center space-x-2">
+            <span class="text-2xl">💊</span>
+            <h1 class="text-xl font-bold text-teal-800">PharmaQuest</h1>
+        </div>
+        <button id="mobile-menu-btn" class="text-stone-600 focus:outline-none text-2xl">☰</button>
+    </div>
+
+    <!-- Sidebar Navigation -->
+    <nav id="sidebar" class="fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 w-72 bg-white border-r border-stone-200 transition duration-200 ease-in-out z-40 flex flex-col shadow-lg md:shadow-none">
+        <div class="p-8 border-b border-stone-100 hidden md:block">
+            <div class="flex items-center space-x-2 mb-1">
+                <span class="text-3xl">💊</span>
+                <h1 class="text-2xl font-bold text-teal-800 tracking-tight">PharmaQuest</h1>
+            </div>
+            <p class="text-xs text-stone-500 font-medium pl-1">Comprehensive Review Suite</p>
+            <div id="sync-status" class="mt-4 text-xs flex items-center text-stone-400 bg-stone-50 p-2 rounded-md border border-stone-100">
+                <span class="w-2 h-2 rounded-full bg-stone-300 mr-2" id="sync-dot"></span>
+                <span id="sync-text">Initialize...</span>
+            </div>
+        </div>
+        
+        <div class="flex-1 overflow-y-auto py-6 px-4 space-y-2">
+            <p class="px-4 text-xs font-semibold text-stone-400 uppercase tracking-wider mb-2">Modules</p>
+            <button onclick="window.switchView('dashboard')" class="nav-btn w-full text-left px-4 py-3 rounded-xl flex items-center space-x-3 bg-teal-50 text-teal-700 font-semibold shadow-sm" data-target="dashboard">
+                <span>📊</span><span>Dashboard</span>
+            </button>
+            <button onclick="window.switchView('study')" class="nav-btn w-full text-left px-4 py-3 rounded-xl flex items-center space-x-3 text-stone-600 hover:bg-stone-50 transition-colors" data-target="study">
+                <span>🔬</span><span>Topic Explorer</span>
+            </button>
+            <button onclick="window.switchView('reasons')" class="nav-btn w-full text-left px-4 py-3 rounded-xl flex items-center space-x-3 text-stone-600 hover:bg-stone-50 transition-colors" data-target="reasons">
+                <span>🧠</span><span>"The Why" Engine</span>
+            </button>
+        </div>
+
+        <div class="p-6 border-t border-stone-100 bg-stone-50">
+            <div class="flex justify-between items-center mb-2">
+                <span class="text-xs font-bold text-stone-600 uppercase">Session Progress</span>
+                <span id="mini-progress-text" class="text-xs font-bold text-teal-600">0%</span>
+            </div>
+            <div class="w-full bg-stone-200 rounded-full h-2 mb-4 overflow-hidden">
+                <div id="mini-progress-bar" class="bg-teal-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <button onclick="window.resetProgress()" class="w-full py-2 text-xs text-rose-500 hover:text-rose-700 font-medium hover:bg-rose-50 rounded transition-colors">Reset All Data</button>
+        </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 overflow-y-auto relative scroll-smooth">
+        
+        <!-- DASHBOARD VIEW -->
+        <section id="dashboard-view" class="p-6 md:p-10 max-w-7xl mx-auto fade-in">
+            <header class="mb-10">
+                <h2 class="text-3xl font-bold text-stone-800 mb-4">Study Dashboard</h2>
+                <p class="text-stone-600 leading-relaxed max-w-4xl text-lg">
+                    Welcome to your centralized hub for pharmacology mastery. This dashboard aggregates data from all pharmacology modules, providing a high-level overview of your performance across Pharmacokinetics, Pharmacodynamics, and specialized therapeutic areas. Use the visualizations below to identify weak points and track your readiness for exams.
+                </p>
+            </header>
+
+            <!-- KPI Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="bg-white p-6 rounded-2xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07),0_10px_20px_-2px_rgba(0,0,0,0.04)] border border-stone-100">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-stone-500 text-sm font-bold uppercase tracking-wider">Total Questions</h3>
+                        <span class="bg-teal-100 text-teal-700 p-2 rounded-lg text-xl">📚</span>
+                    </div>
+                    <div class="flex items-baseline space-x-2">
+                        <span class="text-4xl font-bold text-stone-800" id="total-q-count">0</span>
+                        <span class="text-sm text-stone-400">items available</span>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-2xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07),0_10px_20px_-2px_rgba(0,0,0,0.04)] border border-stone-100">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-stone-500 text-sm font-bold uppercase tracking-wider">Completion</h3>
+                        <span class="bg-orange-100 text-orange-700 p-2 rounded-lg text-xl">🔥</span>
+                    </div>
+                    <div class="flex items-baseline space-x-2">
+                        <span class="text-4xl font-bold text-stone-800" id="answered-count">0</span>
+                        <span class="text-sm text-stone-400">questions answered</span>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-2xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07),0_10px_20px_-2px_rgba(0,0,0,0.04)] border border-stone-100">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-stone-500 text-sm font-bold uppercase tracking-wider">Accuracy</h3>
+                        <span class="bg-emerald-100 text-emerald-700 p-2 rounded-lg text-xl">🎯</span>
+                    </div>
+                    <div class="flex items-baseline space-x-2">
+                        <span class="text-4xl font-bold text-emerald-600" id="accuracy-display">0%</span>
+                        <span class="text-sm text-stone-400">correct rate</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Syllabus Chart -->
+                <div class="bg-white p-8 rounded-2xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07),0_10px_20px_-2px_rgba(0,0,0,0.04)] border border-stone-100">
+                    <div class="mb-6">
+                        <h3 class="text-lg font-bold text-stone-800">Syllabus Composition</h3>
+                        <p class="text-sm text-stone-500 mt-1">Breakdown of questions by pharmacological category.</p>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="topicChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Performance Chart -->
+                <div class="bg-white p-8 rounded-2xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07),0_10px_20px_-2px_rgba(0,0,0,0.04)] border border-stone-100">
+                    <div class="mb-6">
+                        <h3 class="text-lg font-bold text-stone-800">Performance Metrics</h3>
+                        <p class="text-sm text-stone-500 mt-1">Real-time analysis of correct vs. incorrect responses.</p>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="performanceChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- STUDY VIEW -->
+        <section id="study-view" class="hidden p-6 md:p-10 max-w-6xl mx-auto fade-in">
+            <header class="mb-8">
+                <h2 class="text-3xl font-bold text-stone-800 mb-4">Topic Explorer</h2>
+                <div class="bg-white p-6 rounded-xl border-l-4 border-teal-500 shadow-sm mb-6">
+                    <p class="text-stone-600 leading-relaxed">
+                        This section allows for granular exploration of specific drug classes and physiological systems. Select a category below to filter questions related to specific topics like <strong>Pharmacokinetics</strong>, <strong>Cardiovascular Drugs</strong>, or <strong>Antimicrobials</strong>. Test your knowledge on drug mechanisms, side effects, and clinical indications.
+                    </p>
+                </div>
+                
+                <div class="flex flex-col md:flex-row gap-4 justify-between items-center">
+                    <div class="w-full md:w-auto overflow-x-auto pb-2 md:pb-0 hide-scrollbar" id="topic-filters">
+                        <!-- Filters injected here -->
+                    </div>
+                    <div class="relative w-full md:w-72">
+                        <input type="text" id="mcq-search" placeholder="Search drug names, mechanisms..." class="w-full pl-10 pr-4 py-3 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent bg-white shadow-sm transition-all text-sm">
+                        <span class="absolute left-3 top-3.5 text-stone-400">🔍</span>
+                    </div>
+                </div>
+            </header>
+
+            <div class="grid grid-cols-1 gap-6" id="mcq-container">
+                <!-- Cards injected here -->
+            </div>
+        </section>
+
+        <!-- REASONS VIEW -->
+        <section id="reasons-view" class="hidden p-6 md:p-10 max-w-5xl mx-auto fade-in">
+            <header class="mb-10">
+                <h2 class="text-3xl font-bold text-stone-800 mb-4">"The Why" Engine</h2>
+                <div class="bg-orange-50 p-6 rounded-xl border border-orange-100 mb-8">
+                    <h3 class="text-orange-900 font-bold mb-2 flex items-center"><span class="mr-2">💡</span> Conceptual Understanding</h3>
+                    <p class="text-orange-800 text-sm leading-relaxed">
+                        Pharmacology is not just about memorization; it requires understanding the underlying physiological and biochemical mechanisms. This engine compiles <strong>"Give Reason"</strong> and <strong>"True/False"</strong> concepts to help you explain <em>why</em> a drug is contraindicated, <em>why</em> a side effect occurs, or <em>why</em> a specific treatment protocol is followed.
+                    </p>
+                </div>
+                
+                <div class="relative">
+                    <input type="text" id="reason-search" placeholder="Search for concepts (e.g., 'Pregnancy', 'Asthma', 'Interaction')..." class="w-full pl-12 pr-4 py-4 border-2 border-stone-100 rounded-2xl focus:outline-none focus:border-orange-300 focus:bg-white bg-white/80 text-lg shadow-sm transition-all">
+                    <span class="absolute left-4 top-4 text-2xl text-stone-400">🧠</span>
+                </div>
+            </header>
+
+            <div class="space-y-4" id="reason-container">
+                <!-- Accordions injected here -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- JAVASCRIPT LOGIC & FIREBASE -->
+    <script type="module">
+        // Import Firebase (v11.6.1 Compatible)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- MASTER DATA SOURCE (Compiled from User Files) ---
+        const questionsDB = [
+            // 1. Pharmacokinetics
+            { id: 101, cat: "Pharmacokinetics", q: "Which drug is unstable in gastric pH?", opts: ["Aspirin", "Penicillin G", "Morphine", "Diazepam"], ans: 1 },
+            { id: 102, cat: "Pharmacokinetics", q: "Elimination half-life is the time required to:", opts: ["Eliminate all drug", "Double plasma concentration", "Remove 50% of drug", "Reach Css"], ans: 2 },
+            { id: 103, cat: "Pharmacokinetics", q: "pKa is defined as a pH at which the drug is:", opts: ["Fully ionized", "Fully unionized", "50% ionized", "Inactive"], ans: 2, exp: "At pKa, half the drug is ionized and half unionized." },
+            { id: 104, cat: "Pharmacokinetics", q: "Aspirin (pKa 3.5) is absorbed in the stomach (pH 1.5) because:", opts: ["It is ionized", "It is water-soluble", "It is unionized", "It is a strong base"], ans: 2 },
+            { id: 105, cat: "Pharmacokinetics", q: "Neonates require higher weight-based doses of hydrophilic drugs because they have:", opts: ["Low body water", "High body fat", "High total body water (Vd)", "Rapid metabolism"], ans: 2 },
+            { id: 106, cat: "Pharmacokinetics", q: "Drugs cross the blood-brain barrier best if they are:", opts: ["Ionized", "Lipid soluble", "Protein bound", "Large MW"], ans: 1 },
+            { id: 107, cat: "Pharmacokinetics", q: "The 'First-Pass Effect' refers to:", opts: ["Rapid renal excretion", "Liver metabolism before systemic circulation", "CNS distribution", "Skin absorption"], ans: 1 },
+            { id: 108, cat: "Pharmacokinetics", q: "Glucuronidation is decreased in:", opts: ["Adults", "Neonates", "Elderly only", "Children 5–10 years"], ans: 1 },
+            { id: 109, cat: "Pharmacokinetics", q: "Lipophilic drugs tend to have:", opts: ["Low Vd", "High renal excretion", "High volume of distribution", "Poor tissue penetration"], ans: 2 },
+            { id: 110, cat: "Pharmacokinetics", q: "Facilitated diffusion is characterized by:", opts: ["Energy requirement", "Movement against gradient", "Carrier use without energy", "Non-saturable transport"], ans: 2 },
+            { id: 111, cat: "Pharmacokinetics", q: "Volume of distribution is calculated as:", opts: ["Dose × plasma concentration", "Amount / plasma concentration", "Plasma concentration / dose", "Clearance × dose"], ans: 1 },
+            { id: 112, cat: "Pharmacokinetics", q: "Which factor does NOT affect drug absorption?", opts: ["Gastric emptying", "Blood flow", "Drug color", "Surface area"], ans: 2 },
+            { id: 113, cat: "Pharmacokinetics", q: "The most common Phase II reaction is:", opts: ["Acetylation", "Sulfation", "Glucuronidation", "Methylation"], ans: 2 },
+            
+            // 2. Pharmacodynamics
+            { id: 201, cat: "Pharmacodynamics", q: "Quantal DRC measures:", opts: ["Continuous effect", "Tissue concentration", "Population response", "Receptor number"], ans: 2, exp: "It relates dose to % responders." },
+            { id: 202, cat: "Pharmacodynamics", q: "Efficacy describes:", opts: ["Binding ability", "Dose required", "Maximum response", "Drug safety"], ans: 2 },
+            { id: 203, cat: "Pharmacodynamics", q: "Nicotinic receptors are:", opts: ["G-protein coupled", "Nuclear receptors", "Ligand-gated ion channels", "Enzyme-linked"], ans: 2 },
+            { id: 204, cat: "Pharmacodynamics", q: "A partial agonist is a drug that has:", opts: ["High affinity/High efficacy", "High affinity/Low efficacy", "No affinity/No efficacy", "High efficacy/No affinity"], ans: 1 },
+            { id: 205, cat: "Pharmacodynamics", q: "Potency of a drug is defined as:", opts: ["Maximal response", "Dose required for 50% max response (ED50)", "Lethal dose", "Duration of action"], ans: 1 },
+            { id: 206, cat: "Pharmacodynamics", q: "Competitive antagonism causes curve shift:", opts: ["Downward", "Left", "Parallel right", "Non-parallel"], ans: 2 },
+            { id: 207, cat: "Pharmacodynamics", q: "Tachyphylaxis is:", opts: ["Chronic tolerance", "Enzyme induction", "Acute tolerance", "Hypersensitivity"], ans: 2 },
+            { id: 208, cat: "Pharmacodynamics", q: "Therapeutic Index equals:", opts: ["ED50/LD50", "TD50/ED50", "LD50/ED50", "ED50/TD50"], ans: 2 },
+            { id: 209, cat: "Pharmacodynamics", q: "Insulin receptor is an example of:", opts: ["GPCR", "Ligand-gated channel", "Tyrosine kinase receptor", "Nuclear receptor"], ans: 2 },
+            { id: 210, cat: "Pharmacodynamics", q: "Competitive antagonists:", opts: ["Reduce Emax", "Increase EC50", "Decrease ED50", "Irreversible"], ans: 1 },
+
+            // 3. Pregnancy
+            { id: 301, cat: "Pregnancy & Lactation", q: "Drugs most teratogenic are given during weeks:", opts: ["1-2", "3-10", "20-30", "After birth"], ans: 1, exp: "Organogenesis occurs during weeks 3-10." },
+            { id: 302, cat: "Pregnancy & Lactation", q: "Increase in plasma volume during pregnancy typically results in:", opts: ["Decreased Vd", "Increased volume of distribution (Vd)", "Decreased renal clearance", "Increased protein binding"], ans: 1 },
+            { id: 303, cat: "Pregnancy & Lactation", q: "Does the PLLR rule apply to OTC medicines?", opts: ["Yes, all", "No, OTC not affected", "Only analgesics", "Only supplements"], ans: 1 },
+            { id: 304, cat: "Pregnancy & Lactation", q: "Tetracyclines are avoided during breastfeeding primarily due to:", opts: ["Gray baby syndrome", "Dental staining & bone growth inhibition", "Excessive sedation", "Hypoglycemia"], ans: 1 },
+            { id: 305, cat: "Pregnancy & Lactation", q: "During pregnancy, expression of CYP3A and CYP2D6 enzymes is:", opts: ["Down-regulated", "Unchanged", "Significantly up-regulated", "Inhibited by estrogen"], ans: 2 },
+            { id: 306, cat: "Pregnancy & Lactation", q: "Which change in plasma proteins is observed during pregnancy?", opts: ["Decreased albumin levels", "Increased albumin levels", "Increased alpha-1-acid glycoprotein", "No change in protein levels"], ans: 0 },
+            { id: 307, cat: "Pregnancy & Lactation", q: "Why is total avoidance of pharmacological treatment in pregnancy often not possible?", opts: ["Drugs act as vitamins", "Chronic conditions require ongoing treatment", "Pregnancy cures pre-existing conditions", "Drugs cannot cross placenta"], ans: 1 },
+
+            // 4. Epilepsy
+            { id: 401, cat: "Epilepsy", q: "Why should Phenytoin NOT be given intramuscularly (IM)?", opts: ["Too painful", "Causes tissue damage/necrosis", "Not absorbed", "Rapid hypotension"], ans: 1 },
+            { id: 402, cat: "Epilepsy", q: "Which drug inhibits synaptic vesicle protein 2A (SV2A)?", opts: ["Levetiracetam", "Lamotrigine", "Valproate", "Gabapentin"], ans: 0 },
+            { id: 403, cat: "Epilepsy", q: "Phenytoin follows which pharmacokinetics at therapeutic doses?", opts: ["Linear", "Nonlinear (Zero-order)", "First-pass only", "Renal excretion only"], ans: 1 },
+            { id: 404, cat: "Epilepsy", q: "Vigabatrin is specifically indicated for:", opts: ["Absence seizures", "Infantile spasms", "Febrile seizures", "Status epilepticus"], ans: 1 },
+            { id: 405, cat: "Epilepsy", q: "Ethosuximide is the drug of choice for absence seizures because it:", opts: ["Blocks Na+ channels", "Potentiates GABA", "Blocks T-type Ca+ channels", "Inhibits glutamate"], ans: 2 },
+            { id: 406, cat: "Epilepsy", q: "Serious teratogenic effect of Valproate:", opts: ["Cleft Lip", "Neural Tube Defects", "Limb defects", "Growth retardation"], ans: 1 },
+            { id: 407, cat: "Epilepsy", q: "Which channel abnormality is specifically characterized by Absence Seizures?", opts: ["Abnormal activation of Voltage-gated Na+ channels", "Abnormal activation of T-type Ca++ channels", "Blockage of K+ channels", "Abnormal activation of Chloride channels"], ans: 1 },
+            { id: 408, cat: "Epilepsy", q: "Phenytoin is NOT indicated for:", opts: ["Partial seizures", "Generalized Tonic-Clonic seizures", "Status Epilepticus", "Absence Seizures"], ans: 3 },
+            { id: 409, cat: "Epilepsy", q: "Which adverse effect is associated with Carbamazepine regarding water balance?", opts: ["Diabetes Insipidus", "Water intoxication and Dilutional Hyponatremia", "Dehydration", "Hypernatremia"], ans: 1 },
+            { id: 410, cat: "Epilepsy", q: "Which drug acts by increasing GABA levels via inhibition of the GABA-transaminase enzyme?", opts: ["Phenytoin", "Vigabatrin", "Carbamazepine", "Ethosuximide"], ans: 1 },
+
+            // 5. Asthma
+            { id: 501, cat: "Asthma", q: "Why is salmeterol NOT suitable for acute asthma attacks?", opts: ["Vasoconstriction", "Slow onset of action", "Injection only", "Increases mucus"], ans: 1 },
+            { id: 502, cat: "Asthma", q: "The 'late phase' of an asthma attack is primarily characterized by:", opts: ["Muscle spasm", "Inflammation & eosinophil recruitment", "Rapid recovery", "Coughing"], ans: 1 },
+            { id: 503, cat: "Asthma", q: "Histamine acts on which receptor to cause bronchoconstriction?", opts: ["H1", "H2", "Alpha-1", "M2"], ans: 0 },
+            { id: 504, cat: "Asthma", q: "Aspirin-induced asthma is related to:", opts: ["Histamine release", "Shunting AA to leukotriene pathway", "Tracheal irritation", "Beta-2 blockage"], ans: 1 },
+            { id: 505, cat: "Asthma", q: "Which is a Leukotriene Receptor Antagonist (LTRA)?", opts: ["Zileuton", "Montelukast", "Theophylline", "Ketotifen"], ans: 1 },
+            { id: 506, cat: "Asthma", q: "What is the primary role of Leukotriene Pathway Inhibitors in asthma treatment?", opts: ["Direct relaxation of smooth muscle", "Thinning mucus", "Increasing IgE", "Blocking the action or synthesis of leukotrienes"], ans: 3 },
+            { id: 507, cat: "Asthma", q: "Opioid antitussives like Codeine work by:", opts: ["Dilating the bronchi", "Depressing the cough center in the medulla", "Increasing watery mucus", "Blocking pain receptors in lungs"], ans: 1 },
+            { id: 508, cat: "Asthma", q: "The primary side effect of inhaled corticosteroids that can be prevented by rinsing the mouth is:", opts: ["Dental caries", "Oropharyngeal candidiasis (thrush)", "Loss of taste", "Tonsillitis"], ans: 1 },
+            { id: 509, cat: "Asthma", q: "Ipratropium bromide is often combined with Salbutamol to:", opts: ["Reduce cost", "Provide a synergistic bronchodilator effect", "Prevent Salbutamol side effects", "Increase shelf life"], ans: 1 },
+
+            // 6. Antidiabetic
+            { id: 601, cat: "Antidiabetic", q: "Rapid-acting insulin analogs should be administered:", opts: ["30 mins before meal", "15 mins before meal", "1 hr after meal", "During meal"], ans: 1 },
+            { id: 602, cat: "Antidiabetic", q: "Mechanism of action of Sulfonylureas?", opts: ["Inhibit gluconeogenesis", "Block ATP-sensitive K+ channels", "Inhibit alpha-glucosidase", "Glucose excretion"], ans: 1 },
+            { id: 603, cat: "Antidiabetic", q: "Duration of action for long-acting insulin (e.g., Glargine)?", opts: ["3-4 hrs", "6 hrs", "12 hrs", "Approx 24 hrs"], ans: 3 },
+            { id: 604, cat: "Antidiabetic", q: "Metformin is contraindicated in:", opts: ["Obesity", "Renal failure", "Mild HTN", "Hyperlipidemia"], ans: 1 },
+            { id: 605, cat: "Antidiabetic", q: "Which insulin has no peak?", opts: ["NPH", "Regular", "Glargine", "Lispro"], ans: 2 },
+            { id: 606, cat: "Antidiabetic", q: "Serious but infrequent side effect of Metformin:", opts: ["Hypoglycemia", "Lactic acidosis", "Weight gain", "Edema"], ans: 1 },
+            { id: 607, cat: "Antidiabetic", q: "What is the mechanism of action of insulin at the receptor level?", opts: ["Activation of adenylate cyclase", "Activation of tyrosine kinase", "Opening of sodium channels", "Inhibition of phosphodiesterase"], ans: 1 },
+            { id: 608, cat: "Antidiabetic", q: "Alpha-glycosidase inhibitors like Acarbose work by:", opts: ["Increasing insulin secretion", "Increasing hepatic glucose production", "Decreasing renal glucose reabsorption", "Inhibiting conversion of complex carbohydrates into glucose"], ans: 3 },
+            { id: 609, cat: "Antidiabetic", q: "Why should insulin injection sites be rotated?", opts: ["To prevent hypoglycemia", "To avoid lipodystrophy (hypertrophy)", "To increase drug absorption", "To reduce immune reactions"], ans: 1 },
+            { id: 610, cat: "Antidiabetic", q: "What is the initial fluid management step for Diabetic Ketoacidosis (DKA)?", opts: ["Glucose 5%", "Isotonic Saline", "Half-tonic saline", "Potassium chloride"], ans: 1 },
+
+            // 7. Thyroid
+            { id: 701, cat: "Thyroid", q: "Most dangerous side effect of thioamides?", opts: ["Weight gain", "Agranulocytosis", "Hypertension", "Diarrhea"], ans: 1 },
+            { id: 702, cat: "Thyroid", q: "Which thioamide is preferred in first trimester of pregnancy?", opts: ["Methimazole", "Carbimazole", "Propylthiouracil (PTU)", "Radioactive Iodine"], ans: 2 },
+            { id: 703, cat: "Thyroid", q: "Toxicity of T4 replacement therapy manifests as:", opts: ["Lethargy", "Cold intolerance", "Palpitations/Tachycardia", "Constipation"], ans: 2 },
+            { id: 704, cat: "Thyroid", q: "Most of the circulating T3 (80%) is derived from:", opts: ["Direct thyroid secretion", "Breakdown of thyroglobulin in plasma", "Reabsorption from the gut", "Peripheral conversion of T4 to T3"], ans: 3 },
+            { id: 705, cat: "Thyroid", q: "How do iodides help prepare a patient for thyroidectomy?", opts: ["Decrease the vascularity and size of the gland", "Increase the size of the gland", "Increase release of TSH", "Permanently cure hyperthyroidism"], ans: 0 },
+            { id: 706, cat: "Thyroid", q: "Irreversible mental retardation and dwarfism in infants due to thyroid hormone deficiency is known as:", opts: ["Myxedema", "Graves' disease", "Cretinism", "Hashimoto's thyroiditis"], ans: 2 },
+            { id: 707, cat: "Thyroid", q: "Which drug is used to control tachycardia in hyperthyroid patients with asthma?", opts: ["Propranolol", "Diltiazem", "PTU", "Methimazole"], ans: 1 },
+            
+            // 8. NSAIDs/Autacoids
+            { id: 801, cat: "NSAIDs/Autacoids", q: "Why are 2nd gen antihistamines preferred in pediatrics?", opts: ["Higher potency", "Less sedation/CNS penetration", "Cheaper", "Block alpha receptors"], ans: 1 },
+            { id: 802, cat: "NSAIDs/Autacoids", q: "Alkalinization of urine increases excretion of:", opts: ["Ibuprofen", "Paracetamol", "Aspirin", "Celecoxib"], ans: 2 },
+            { id: 803, cat: "NSAIDs/Autacoids", q: "Which NSAID is used to close PDA?", opts: ["Aspirin", "Ibuprofen/Indomethacin", "Diclofenac", "Naproxen"], ans: 1 },
+            { id: 804, cat: "NSAIDs/Autacoids", q: "Aspirin decreases platelet aggregation by inhibiting:", opts: ["PGE2", "Prostacyclin", "Thromboxane A2", "Leukotrienes"], ans: 2 },
+            { id: 805, cat: "NSAIDs/Autacoids", q: "Which drug acts as a physiological antagonist to histamine?", opts: ["Loratadine", "Ranitidine", "Cromolyn Sodium", "Adrenaline"], ans: 3 },
+            { id: 806, cat: "NSAIDs/Autacoids", q: "5-Lipo-oxygenase inhibitors, such as Zileuton, block the production of:", opts: ["Prostaglandins", "Thromboxanes", "Leukotrienes", "Serotonin"], ans: 2 },
+            { id: 807, cat: "NSAIDs/Autacoids", q: "Which NSAID does NOT cross the blood-brain barrier?", opts: ["Aspirin", "Diflunisal", "Ibuprofen", "Indomethacin"], ans: 1 },
+            { id: 808, cat: "NSAIDs/Autacoids", q: "Paracetamol toxicity is due to depletion of:", opts: ["Glutathione", "NADPH", "Albumin", "Cytochrome P450"], ans: 0 },
+            { id: 809, cat: "NSAIDs/Autacoids", q: "Reye's syndrome is associated with aspirin use in:", opts: ["Adults", "Neonates", "Children with viral infection", "Elderly"], ans: 2 },
+            { id: 810, cat: "NSAIDs/Autacoids", q: "NSAIDs cause renal toxicity mainly due to inhibition of:", opts: ["Thromboxane", "Leukotrienes", "Renal prostaglandins", "Histamine"], ans: 2 },
+            { id: 811, cat: "NSAIDs/Autacoids", q: "Which drug is used as a cytoprotective agent to treat gastric ulcers?", opts: ["Alprostadil", "Misoprostol", "Montelukast", "Ondansetron"], ans: 1 },
+            { id: 812, cat: "NSAIDs/Autacoids", q: "Which antihistamine is also a serotonin reuptake inhibitor with weak anticholinergic activity?", opts: ["Fexofenadine", "Chlorphenamine", "Loratadine", "Bilastine"], ans: 1 },
+
+            // 9. Hypertension
+            { id: 901, cat: "Hypertension", q: "Target BP in CKD with proteinuria is:", opts: ["<95th percentile", "<90th percentile", "<75th percentile", "<50th percentile"], ans: 3 },
+            { id: 902, cat: "Hypertension", q: "Non-dihydropyridine CCBs (e.g., Verapamil) decrease:", opts: ["Peripheral resistance only", "Heart rate and conduction", "Sodium retention", "Renin release"], ans: 1 },
+            { id: 903, cat: "Hypertension", q: "Which ACE inhibitor is NOT a prodrug?", opts: ["Enalapril", "Ramipril", "Lisinopril", "Fosinopril"], ans: 2 },
+            { id: 904, cat: "Hypertension", q: "Which drug is a known cause of secondary hypertension?", opts: ["Paracetamol", "Insulin", "NSAIDs", "Antibiotics"], ans: 2 },
+            { id: 905, cat: "Hypertension", q: "Calcium channel blockers act by:", opts: ["Reducing aldosterone", "Blocking calcium entry", "Increasing sodium excretion", "Blocking beta receptors"], ans: 1 },
+            { id: 906, cat: "Hypertension", q: "ABPM is recommended to:", opts: ["Treat HTN", "Confirm HTN", "Replace clinic BP", "Screen all children"], ans: 1 },
+            { id: 907, cat: "Hypertension", q: "ACE inhibitors increase levels of:", opts: ["Aldosterone", "Bradykinin", "Sodium", "Potassium excretion"], ans: 1 },
+            
+            // 10. Heart Failure
+            { id: 1001, cat: "Heart Failure", q: "Primary mechanism of Digoxin?", opts: ["Inhibit PDE3", "Inhibit Na+/K+-ATPase", "Block beta-receptors", "Inhibit SGLT2"], ans: 1 },
+            { id: 1002, cat: "Heart Failure", q: "Symptom of Digoxin toxicity?", opts: ["Yellow vision (halos)", "Blue vision", "Hearing loss", "Hyperactivity"], ans: 0 },
+            { id: 1003, cat: "Heart Failure", q: "Mechanism of Sacubitril?", opts: ["Block Ang II", "Inhibit Neprilysin", "Block Aldosterone", "Inhibit ACE"], ans: 1 },
+            { id: 1004, cat: "Heart Failure", q: "Which drug class is used specifically to delay cardiac remodeling?", opts: ["Beta-blockers", "Loop diuretics", "Digoxin", "PDE3 inhibitors"], ans: 0 },
+            { id: 1005, cat: "Heart Failure", q: "Phosphodiesterase 3 (PDE3) inhibitors increase cardiac contractility by:", opts: ["Decreasing intracellular cAMP", "Increasing intracellular CAMP", "Blocking Calcium channels", "Inhibiting Renin"], ans: 1 },
+            { id: 1006, cat: "Heart Failure", q: "Why must Digoxin be used with caution in renal impairment?", opts: ["Metabolized by liver", "It has high renal clearance", "Causes kidney stones", "Lowers GFR"], ans: 1 },
+
+            // 11. Antibiotics
+            { id: 1101, cat: "Antibiotics", q: "Which is a Beta-lactamase inhibitor?", opts: ["Aztreonam", "Clavulanic acid", "Meropenem", "Amoxicillin"], ans: 1 },
+            { id: 1102, cat: "Antibiotics", q: "Antibiotic that inhibits 30S ribosome?", opts: ["Macrolides", "Tetracyclines", "Chloramphenicol", "Linezolid"], ans: 1 },
+            { id: 1103, cat: "Antibiotics", q: "Drug known for anti-MRSA activity?", opts: ["Azithromycin", "Cefepime", "Linezolid", "Chloramphenicol"], ans: 2 },
+            { id: 1104, cat: "Antibiotics", q: "Main adverse effect of Chloramphenicol?", opts: ["Ototoxicity", "Nephrotoxicity", "Photosensitivity", "Aplastic anemia"], ans: 3 },
+            { id: 1105, cat: "Antibiotics", q: "Penicillin G procaine is usually administered:", opts: ["Every 4–6 hours", "Once weekly", "Every 18–24 hours", "Once monthly"], ans: 2 },
+            { id: 1106, cat: "Antibiotics", q: "What is the mechanism of action of cephalosporins?", opts: ["Inhibit protein synthesis", "Inhibit DNA replication", "Inhibit peptidoglycan synthesis of cell wall", "Destroy bacterial RNA"], ans: 2 },
+            { id: 1107, cat: "Antibiotics", q: "Third-generation cephalosporins like Ceftriaxone are notable for:", opts: ["Lowest resistance to Beta-lactamase", "Highest activity against Gram-negative bacteria", "Being narrow-spectrum", "High activity against Gram-positive bacteria"], ans: 1 },
+            { id: 1108, cat: "Antibiotics", q: "Which macrolide has the longest half-life (>24 hours)?", opts: ["Erythromycin", "Clarithromycin", "Azithromycin", "Telithromycin"], ans: 2 },
+
+            // 12. Diarrhea/Constipation & Fluids
+            { id: 1201, cat: "GI & Fluids", q: "Persistent diarrhea is defined as lasting longer than:", opts: ["3 days", "7 days", "14 days", "30 days"], ans: 2 },
+            { id: 1202, cat: "GI & Fluids", q: "Polyethylene glycol (PEG 3350) dose for disimpaction?", opts: ["0.5 g/kg", "1.0 g/kg", "1.5 g/kg", "2.0 g/kg"], ans: 2 },
+            { id: 1203, cat: "GI & Fluids", q: "Plan C (severe dehydration) initial IV fluid amount?", opts: ["10 ml/kg in 30 min", "30 ml/kg in 30 min", "50 ml/kg in 2 hrs", "75 ml/kg in 4 hrs"], ans: 1 },
+            { id: 1204, cat: "GI & Fluids", q: "Maintenance fluid for first 10kg (Holliday-Segar)?", opts: ["50 mL/kg", "100 mL/kg", "20 mL/kg", "10 mL/kg"], ans: 1 },
+            { id: 1205, cat: "GI & Fluids", q: "Which clinical sign is a 'late and dangerous sign' of hypovolemia in children?", opts: ["Tachycardia", "Tachypnea", "Hypotension", "Fever"], ans: 2 },
+            { id: 1206, cat: "GI & Fluids", q: "Lactated Ringer is incompatible with Ceftriaxone due to:", opts: ["Calcium-ceftriaxone precipitation", "Sodium overload", "High glucose levels", "Liver failure"], ans: 0 },
+            { id: 1207, cat: "GI & Fluids", q: "Which of the following is an indication for IVF in children?", opts: ["Standard oral intake", "Mild dehydration easily managed at home", "Diabetic ketoacidosis (DKA)", "Healthy perioperative status"], ans: 2 },
+            { id: 1208, cat: "GI & Fluids", q: "Blood products and Ringer Lactate should not be:", opts: ["Given to the same patient", "Administered through the same IV line", "Used in the same hospital", "Given within 24 hours of each other"], ans: 1 },
+            { id: 1209, cat: "GI & Fluids", q: "For a 2-year-old child with Plan C dehydration, how should the first 30 ml/kg of IV Ringer's Lactate be administered?", opts: ["Over 1 hour", "Over 30 minutes", "Over 2.5 hours", "Over 5 hours"], ans: 1 },
+            { id: 1210, cat: "GI & Fluids", q: "Which complication is specifically linked to certain bacterial causes of dysentery?", opts: ["Otitis Media", "Hemolytic Uremic Syndrome (HUS)", "Hypertension", "Vitamin D deficiency"], ans: 1 },
+            { id: 1211, cat: "GI & Fluids", q: "How does eliminating cow's milk help some children with constipation?", opts: ["It increases fiber intake", "It addresses occult cow's milk intolerance", "It acts as a stimulant", "It decreases water absorption"], ans: 1 },
+            { id: 1212, cat: "GI & Fluids", q: "Which osmotic purgative also causes the release of cholecystokinin?", opts: ["Lactulose", "Sodium salts", "Magnesium salts", "Psyllium"], ans: 2 },
+            { id: 1213, cat: "GI & Fluids", q: "ORS should be given in Plan A:", opts: ["Once daily", "Only if fever occurs", "After every loose stool", "Only before sleep"], ans: 2 },
+            { id: 1214, cat: "GI & Fluids", q: "Zinc supplementation in pediatric diarrhea is typically:", opts: ["5 mg/day for 3 days", "20 mg/day for 14 days", "50 mg/day for 1 month", "100 mg once"], ans: 1 },
+            { id: 1215, cat: "GI & Fluids", q: "Osmotic purgatives act by:", opts: ["Stimulating enteric nerves", "Increasing fat absorption", "Retaining water osmotically in intestine", "Reducing peristalsis"], ans: 2 },
+            { id: 1216, cat: "GI & Fluids", q: "Bulk-forming laxatives include:", opts: ["Senna", "Bran & psyllium", "Bisacodyl", "Magnesium sulfate"], ans: 1 },
+
+            // 13. Adrenocorticosteroids
+            { id: 1301, cat: "Steroids & Safety", q: "The main effect of aldosterone is:", opts: ["Sodium loss", "Water loss", "Sodium and water reabsorption", "Potassium reabsorption"], ans: 2 },
+            { id: 1302, cat: "Steroids & Safety", q: "Deficiency of cortisol in congenital adrenal hyperplasia leads to:", opts: ["Reduced ACTH secretion", "Increased ACTH secretion", "No hormonal change", "Increased insulin"], ans: 1 },
+            { id: 1303, cat: "Steroids & Safety", q: "Which of the following is a sign of 'Cushingoid' features?", opts: ["Weight loss", "Centripetal distribution of body fat", "Hypotension", "Hypoglycemia"], ans: 1 },
+            { id: 1304, cat: "Steroids & Safety", q: "Which condition is an emergency treated with IV hydrocortisone?", opts: ["Mild asthma", "Addisonian crisis", "Osteoporosis", "Glaucoma"], ans: 1 },
+
+            // 14. Pharmacovigilance
+            { id: 1401, cat: "Steroids & Safety", q: "Children are more vulnerable to drug-related harm mainly because of:", opts: ["Strong immunity", "Immature pharmacokinetics and pharmacodynamics", "Faster metabolism always", "Lower sensitivity to drugs"], ans: 1 },
+            { id: 1402, cat: "Steroids & Safety", q: "Codeine and tramadol are no longer recommended in children mainly due to:", opts: ["Liver toxicity only", "Respiratory depression risk", "Kidney failure", "Allergy risk only"], ans: 1 }
+        ];
+
+        const reasoningDB = [
+            { q: "Why is Salmeterol not used for acute asthma attacks?", a: "It is a long-acting beta-2 agonist (LABA) with a slow onset of action; acute attacks require short-acting agonists (SABAs) like Salbutamol for rapid relief." },
+            { q: "Why are Beta-blockers contraindicated in bronchial asthma?", a: "They block beta-2 receptors in the lungs, preventing bronchodilation and potentially triggering severe, fatal bronchospasm." },
+            { q: "Why is Propylthiouracil (PTU) preferred over Methimazole in 1st trimester?", a: "PTU is more strongly bound to albumin (protein-bound) than methimazole, so it crosses the placental barrier less readily, reducing fetal harm risk." },
+            { q: "Why is Rotavirus immunization included in diarrhea prevention?", a: "Rotavirus is a leading cause of osmotic diarrhea and severe dehydration in children; vaccination significantly reduces incidence." },
+            { q: "Why are synthetic colloids limited in pediatrics?", a: "Their safety profile is less established compared to natural colloids (albumin), and they may have more side effects." },
+            { q: "Why do Glucocorticoids cause hyperglycemia?", a: "They have a 'diabetogenic' action by increasing gluconeogenesis and decreasing peripheral glucose utilization." },
+            { q: "Why must Glucocorticoids be tapered gradually?", a: "Prolonged use suppresses the HPA axis; sudden withdrawal leads to acute adrenal insufficiency as glands cannot immediately resume hormone production." },
+            { q: "Why is Dexamethasone NOT used for Addisonian crisis?", a: "It lacks mineralocorticoid (salt-retaining) action, essential to correct hypotension and electrolyte imbalance in a crisis." },
+            { q: "Why increase CYP3A/CYP2D6 substrate dosage during pregnancy?", a: "These enzymes are significantly up-regulated during pregnancy, increasing drug clearance." },
+            { q: "Why flush Normal Saline before giving Phenytoin?", a: "Phenytoin is highly incompatible with many substances and precipitates (solidifies) if it contacts incompatible fluids." },
+            { q: "Why does chronic hypothyroidism in infants cause MR?", a: "Thyroid hormones are essential for CNS maturation and development in early life." },
+            { q: "Why avoid Prednisone in severe hepatic disease?", a: "Prednisone is a prodrug requiring a functional liver to convert to active Prednisolone." },
+            { q: "Why are complex carbs preferred in diabetic diets?", a: "They are absorbed more slowly, preventing rapid postprandial blood glucose spikes." },
+            { q: "Why should Linezolid be used with caution with SSRIs?", a: "Linezolid is a mild MAOI and can cause serotonin syndrome if combined with serotonergic drugs." },
+            { q: "Why avoid stimulant laxatives in infants?", a: "Infants require gentler interventions to avoid safety risks/disruptions to developing systems." },
+            { q: "Why is Ipratropium combined with Salbutamol?", a: "To provide a synergistic bronchodilator effect during acute exacerbations of asthma." },
+            { q: "Why must Digoxin be used with caution in renal impairment?", a: "It has a very narrow therapeutic index and relies on high renal clearance, increasing the risk of potentially fatal toxicity." },
+            { q: "Why is Diltiazem preferred over Propranolol for tachycardia in hyperthyroid patients with asthma?", a: "Propranolol is a non-selective beta-blocker that can trigger bronchospasm in asthmatics, whereas Diltiazem is a calcium channel blocker that controls heart rate without affecting the airways." },
+            { q: "Why are codeine and tramadol no longer recommended in children?", a: "Due to the high risk of severe and potentially fatal respiratory depression, particularly in ultra-rapid metabolizers." },
+            { q: "Why is Ceftriaxone incompatible with Lactated Ringer's solution in neonates?", a: "Lactated Ringer's contains calcium, which binds with ceftriaxone to form fatal intravascular calcium-ceftriaxone precipitates." }
+        ];
+
+        // --- APP STATE ---
+        window.appState = {
+            currentView: 'dashboard',
+            activeTopic: 'All',
+            answers: {}, 
+            totalQuestions: questionsDB.length,
+            topics: [...new Set(questionsDB.map(q => q.cat))].sort()
+        };
+
+        // --- FIREBASE SETUP ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'pharmaquest-v1';
+        let db, auth, currentUser;
+
+        async function initFirebase() {
+            try {
+                const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+                if (!firebaseConfig) {
+                    setSyncStatus('Local Mode', 'bg-stone-400');
+                    return;
+                }
+
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, async (u) => {
+                    if (u) {
+                        currentUser = u;
+                        setSyncStatus('Cloud Connected', 'bg-emerald-500');
+                        await loadProgress();
+                    } else {
+                        setSyncStatus('Disconnected', 'bg-rose-500');
+                    }
+                });
+            } catch (error) {
+                console.error("Firebase Error:", error);
+                setSyncStatus('Offline', 'bg-stone-400');
+            }
+        }
+
+        async function saveProgressToCloud() {
+            if (!currentUser || !db) return;
+            setSyncStatus('Saving...', 'bg-amber-400');
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'pharmacology_v2');
+                await setDoc(docRef, { answers: window.appState.answers });
+                setSyncStatus('Saved', 'bg-emerald-500');
+            } catch (e) {
+                console.error("Save error:", e);
+                setSyncStatus('Save Error', 'bg-rose-500');
+            }
+        }
+
+        async function loadProgress() {
+            if (!currentUser || !db) return;
+            setSyncStatus('Syncing...', 'bg-blue-400');
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'pharmacology_v2');
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    window.appState.answers = docSnap.data().answers || {};
+                }
+                setSyncStatus('Synced', 'bg-emerald-500');
+                updateStatsUI();
+                // If in study view, re-render to show restored state
+                if(!document.getElementById('study-view').classList.contains('hidden')) {
+                    renderMCQs(document.getElementById('mcq-search').value);
+                }
+            } catch (e) {
+                console.error("Load error:", e);
+                setSyncStatus('Sync Error', 'bg-rose-500');
+            }
+        }
+
+        function setSyncStatus(text, colorClass) {
+            const textEl = document.getElementById('sync-text');
+            const dotEl = document.getElementById('sync-dot');
+            if(textEl) textEl.innerText = text;
+            if(dotEl) dotEl.className = `w-2 h-2 rounded-full mr-2 ${colorClass}`;
+        }
+
+        // --- GLOBAL FUNCTIONS ---
+        window.switchView = function(viewName) {
+            document.querySelectorAll('section').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`${viewName}-view`).classList.remove('hidden');
+            
+            // Update Navigation State
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if(btn.dataset.target === viewName) {
+                    btn.classList.remove('text-stone-600', 'hover:bg-stone-50');
+                    btn.classList.add('bg-teal-50', 'text-teal-700', 'font-semibold', 'shadow-sm');
+                } else {
+                    btn.classList.add('text-stone-600', 'hover:bg-stone-50');
+                    btn.classList.remove('bg-teal-50', 'text-teal-700', 'font-semibold', 'shadow-sm');
+                }
+            });
+
+            // Mobile menu logic
+            if(window.innerWidth < 768) {
+                document.getElementById('sidebar').classList.add('-translate-x-full');
+            }
+        };
+
+        window.filterTopic = function(topic) {
+            window.appState.activeTopic = topic;
+            renderStudyFilters();
+            renderMCQs(document.getElementById('mcq-search').value);
+        };
+
+        window.checkAnswer = async function(qId, selectedIndex) {
+            window.appState.answers[qId] = selectedIndex;
+            await saveProgressToCloud();
+            updateStatsUI();
+            renderMCQs(document.getElementById('mcq-search').value);
+        };
+
+        window.resetProgress = async function() {
+            if(confirm("This will clear all your progress. Are you sure?")) {
+                window.appState.answers = {};
+                await saveProgressToCloud();
+                updateStatsUI();
+                renderMCQs(document.getElementById('mcq-search').value);
+            }
+        };
+
+        // --- RENDER LOGIC ---
+        function updateStatsUI() {
+            const answers = window.appState.answers;
+            const answeredCount = Object.keys(answers).length;
+            let correctCount = 0;
+            
+            for (const [id, selectedIdx] of Object.entries(answers)) {
+                const question = questionsDB.find(q => q.id === parseInt(id));
+                if (question && question.ans === selectedIdx) correctCount++;
+            }
+            
+            const accuracy = answeredCount === 0 ? 0 : Math.round((correctCount / answeredCount) * 100);
+            const totalProgress = Math.round((answeredCount / window.appState.totalQuestions) * 100);
+
+            // Safely update DOM elements to prevent null reference errors
+            const elTotalQ = document.getElementById('total-q-count');
+            const elAnswered = document.getElementById('answered-count');
+            const elScore = document.getElementById('score-display');
+            const elAccuracy = document.getElementById('accuracy-display');
+            const elProgText = document.getElementById('mini-progress-text');
+            const elProgBar = document.getElementById('mini-progress-bar');
+
+            if (elTotalQ) elTotalQ.innerText = window.appState.totalQuestions;
+            if (elAnswered) elAnswered.innerText = answeredCount;
+            if (elScore) elScore.innerText = correctCount;
+            if (elAccuracy) elAccuracy.innerText = `${accuracy}%`;
+            if (elProgText) elProgText.innerText = `${totalProgress}%`;
+            if (elProgBar) elProgBar.style.width = `${totalProgress}%`;
+
+            // Chart Updates
+            if(window.perfChart) {
+                window.perfChart.data.datasets[0].data = [correctCount, answeredCount - correctCount];
+                window.perfChart.update();
+            }
+        }
+
+        function renderStudyFilters() {
+            const container = document.getElementById('topic-filters');
+            const allBtnClass = window.appState.activeTopic === 'All' 
+                ? 'bg-teal-600 text-white shadow-md' 
+                : 'bg-white text-stone-600 hover:bg-stone-50 border border-stone-200';
+            
+            let html = `<button onclick="window.filterTopic('All')" class="whitespace-nowrap px-5 py-2 rounded-full text-sm font-medium transition-all ${allBtnClass}">All Topics</button>`;
+            
+            window.appState.topics.forEach(topic => {
+                const btnClass = window.appState.activeTopic === topic 
+                    ? 'bg-teal-600 text-white shadow-md' 
+                    : 'bg-white text-stone-600 hover:bg-stone-50 border border-stone-200';
+                html += `<button onclick="window.filterTopic('${topic}')" class="whitespace-nowrap px-5 py-2 rounded-full text-sm font-medium transition-all mx-1 ${btnClass}">${topic}</button>`;
+            });
+            container.innerHTML = html;
+        }
+
+        function renderMCQs(searchTerm = '') {
+            const container = document.getElementById('mcq-container');
+            container.innerHTML = '';
+
+            const filtered = questionsDB.filter(q => {
+                const matchesTopic = window.appState.activeTopic === 'All' || q.cat === window.appState.activeTopic;
+                const matchesSearch = q.q.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                                      (q.exp && q.exp.toLowerCase().includes(searchTerm.toLowerCase()));
+                return matchesTopic && matchesSearch;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-20 bg-white rounded-2xl border border-dashed border-stone-300">
+                        <p class="text-stone-400 text-lg">No questions match your filter criteria.</p>
+                        <button onclick="window.filterTopic('All')" class="mt-4 text-teal-600 hover:underline">Reset Filters</button>
+                    </div>`;
+                return;
+            }
+
+            filtered.forEach(q => {
+                const hasAnswered = window.appState.answers.hasOwnProperty(q.id);
+                const userAns = window.appState.answers[q.id];
+                const isCorrect = hasAnswered && (userAns === q.ans);
+                
+                const card = document.createElement('div');
+                card.className = `bg-white p-6 rounded-2xl border border-stone-100 shadow-sm transition-all duration-300 ${hasAnswered ? '' : 'card-hover'}`;
+                
+                let badge = `<span class="px-2 py-1 rounded-md text-xs font-bold bg-stone-100 text-stone-500">${q.cat}</span>`;
+                if(hasAnswered) {
+                    badge = isCorrect 
+                        ? `<span class="px-2 py-1 rounded-md text-xs font-bold bg-emerald-100 text-emerald-700 flex items-center gap-1">✓ Correct</span>`
+                        : `<span class="px-2 py-1 rounded-md text-xs font-bold bg-rose-100 text-rose-700 flex items-center gap-1">✗ Incorrect</span>`;
+                }
+
+                let optionsHtml = '';
+                q.opts.forEach((opt, idx) => {
+                    let btnClass = "w-full text-left p-3 rounded-xl border mb-2 text-sm transition-all relative flex items-center ";
+                    
+                    if(!hasAnswered) {
+                        btnClass += "bg-stone-50 border-stone-100 text-stone-700 hover:bg-stone-100 hover:border-stone-200 cursor-pointer group";
+                    } else {
+                        btnClass += "cursor-default ";
+                        if(idx === q.ans) {
+                            btnClass += "bg-emerald-50 border-emerald-200 text-emerald-800 font-medium ring-1 ring-emerald-200";
+                        } else if (idx === userAns && !isCorrect) {
+                            btnClass += "bg-rose-50 border-rose-200 text-rose-800 opacity-80";
+                        } else {
+                            btnClass += "bg-stone-50 border-stone-100 text-stone-400 opacity-50";
+                        }
+                    }
+
+                    optionsHtml += `
+                    <button ${hasAnswered ? 'disabled' : ''} onclick="window.checkAnswer(${q.id}, ${idx})" class="${btnClass}">
+                        <span class="w-6 h-6 flex items-center justify-center rounded-full bg-white text-xs font-bold mr-3 border border-stone-200 shadow-sm ${hasAnswered && idx===q.ans ? 'text-emerald-600 border-emerald-200' : 'text-stone-400'}">${String.fromCharCode(65+idx)}</span>
+                        ${opt}
+                    </button>`;
+                });
+
+                let feedback = '';
+                if(hasAnswered) {
+                    feedback = `
+                    <div class="mt-4 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 border border-emerald-100' : 'bg-rose-50 border border-rose-100'} animate-fade-in-down">
+                        <p class="text-sm ${isCorrect ? 'text-emerald-800' : 'text-rose-800'}">
+                            <strong>${isCorrect ? 'Well done!' : 'Not quite.'}</strong> 
+                            ${!isCorrect ? `The correct answer is <strong>${q.opts[q.ans]}</strong>.` : ''} 
+                            ${q.exp ? `<br/><span class="block mt-2 pt-2 border-t ${isCorrect ? 'border-emerald-200' : 'border-rose-200'}">${q.exp}</span>` : ''}
+                        </p>
+                    </div>`;
+                }
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-4">
+                        ${badge}
+                        <span class="text-xs text-stone-300 font-mono">#${q.id}</span>
+                    </div>
+                    <h3 class="text-lg font-medium text-stone-800 mb-6 leading-snug">${q.q}</h3>
+                    <div class="space-y-2">${optionsHtml}</div>
+                    ${feedback}
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function renderReasoning(searchTerm = '') {
+            const container = document.getElementById('reason-container');
+            container.innerHTML = '';
+            
+            const filtered = reasoningDB.filter(r => 
+                r.q.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                r.a.toLowerCase().includes(searchTerm.toLowerCase())
+            );
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="text-center py-10 text-stone-400 italic">No matching concepts found.</div>`;
+                return;
+            }
+
+            filtered.forEach(item => {
+                const el = document.createElement('div');
+                el.className = "bg-white rounded-xl border border-stone-200 overflow-hidden";
+                el.innerHTML = `
+                    <button class="w-full text-left px-6 py-4 flex justify-between items-center bg-white hover:bg-stone-50 transition-colors group" onclick="this.nextElementSibling.classList.toggle('hidden'); this.querySelector('.arrow').classList.toggle('rotate-180')">
+                        <span class="font-semibold text-stone-700 pr-4 group-hover:text-teal-700 transition-colors">${item.q}</span>
+                        <span class="arrow transition-transform duration-300 text-stone-400">▼</span>
+                    </button>
+                    <div class="hidden px-6 py-5 bg-stone-50 border-t border-stone-100 text-stone-600 leading-relaxed text-sm">
+                        ${item.a}
+                    </div>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function renderDashboardCharts() {
+            const topicCounts = {};
+            questionsDB.forEach(q => topicCounts[q.cat] = (topicCounts[q.cat] || 0) + 1);
+            
+            // Syllabus Chart
+            new Chart(document.getElementById('topicChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(topicCounts),
+                    datasets: [{
+                        data: Object.values(topicCounts),
+                        backgroundColor: [
+                            '#0d9488', '#14b8a6', '#2dd4bf', '#5eead4', '#99f6e4', 
+                            '#f97316', '#fb923c', '#fdba74', '#ea580c',
+                            '#64748b', '#94a3b8', '#cbd5e1', '#0f766e', 
+                            '#c2410c', '#334155'
+                        ],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'right', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11, family: "'Inter', sans-serif" } } }
+                    },
+                    layout: { padding: 10 }
+                }
+            });
+
+            // Performance Chart
+            window.perfChart = new Chart(document.getElementById('performanceChart'), {
+                type: 'bar',
+                data: {
+                    labels: ['Correct', 'Incorrect'],
+                    datasets: [{
+                        label: 'Responses',
+                        data: [0, 0],
+                        backgroundColor: ['#10b981', '#f43f5e'],
+                        borderRadius: 8,
+                        barThickness: 40
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: '#f5f5f4' } },
+                        x: { grid: { display: false } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        // --- INIT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            renderDashboardCharts();
+            updateStatsUI();
+            renderStudyFilters();
+            renderMCQs();
+            renderReasoning();
+            
+            document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+                document.getElementById('sidebar').classList.toggle('-translate-x-full');
+            });
+            
+            document.getElementById('mcq-search').addEventListener('input', (e) => {
+                renderMCQs(e.target.value);
+            });
+            
+            document.getElementById('reason-search').addEventListener('input', (e) => {
+                renderReasoning(e.target.value);
+            });
+
+            initFirebase();
+        });
+    </script>
+</body>
+</html>
